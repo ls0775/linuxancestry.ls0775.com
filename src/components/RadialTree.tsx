@@ -134,7 +134,7 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
                 .append('circle').attr('r', LOGO_TILE / 2);
             const gZoom = svg.append('g');
 
-            const radiusScale = d3.scaleLinear().domain([MIN_YEAR, maxYear + 1]).range([0, RADIUS - 100]);
+            const radiusScale = d3.scaleLinear().domain([MIN_YEAR, maxYear]).range([0, RADIUS - 100]);
             const gYearLines = gZoom.append('g').attr('class', 'year-lines');
             const gLink = gZoom.append('g').attr('fill', 'none');
             const gNode = gZoom.append('g').attr('cursor', 'pointer').attr('pointer-events', 'all');

@@ -238,6 +238,9 @@ input {
 .field:hover,
 .field:focus {
     border-bottom-color: var(--text);
+}
+
+.field:focus:not(:focus-visible) {
     outline: none;
 }
 
