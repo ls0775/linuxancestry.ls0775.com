@@ -1,0 +1,278 @@
+name: Blog Check
+
+on:
+  pull_request:
+    branches: [ master ]
+    types: [ opened, synchronize, reopened, labeled, unlabeled ]
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  blog-integrity:
+    name: Blog Calendar & Format Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify blog calendar, numbering, and tags
+        run: |
+          set -euo pipefail
+          readme="docs/blogs/README.md"
+          errors=0
+
+          declare -A seen_nums=()
+          for file in docs/blogs/post-[0-9][0-9]-*.md; do
+            base="$(basename "$file")"
+            num="${base#post-}"
+            num="${num%%-*}"
+
+            if [[ -n "${seen_nums[$num]:-}" ]]; then
+              echo "ERROR: Duplicate post number $num: ${seen_nums[$num]} and $base"
+              errors=$((errors + 1))
+            else
+              seen_nums[$num]="$base"
+            fi
+
+            if ! grep -qF "(./${base})" "$readme"; then
+              echo "ERROR: $base is missing from $readme"
+              errors=$((errors + 1))
+            fi
+
+            if ! grep -qF "**Tags:**" "$file"; then
+              echo "ERROR: $base is missing required **Tags:** line"
+              errors=$((errors + 1))
+            fi
+          done
+
+          while IFS= read -r link; do
+            target="docs/blogs/${link#./}"
+            if [[ ! -f "$target" ]]; then
+              echo "ERROR: $readme links to missing post: $target"
+              errors=$((errors + 1))
+            fi
+          done < <(grep -oE '\./post-[0-9]{2}-[^)]+\.md' "$readme" | sort -u)
+
+          if (( errors > 0 )); then
+            exit 1
+          fi
+          echo "Blog integrity check passed (${#seen_nums[@]} posts indexed)."
+
+  blog-pr-gate:
+    name: Blog PR Gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce blog post or no-blog label on app/scraper changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HAS_NO_BLOG_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-blog') }}
+        run: |
+          set -euo pipefail
+          mapfile -t changed < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+
+          blog_worthy=()
+          has_post=false
+          has_readme=false
+
+          for f in "${changed[@]}"; do
+            if [[ "$f" =~ ^docs/blogs/post-[0-9]{2}-.*\.md$ ]]; then
+              has_post=true
+            elif [[ "$f" == "docs/blogs/README.md" ]]; then
+              has_readme=true
+            fi
+
+            if [[ "$f" =~ ^(src/|scraper/|docs/design\.md$) ]]; then
+              blog_worthy+=("$f")
+            fi
+          done
+
+          if (( ${#blog_worthy[@]} == 0 )); then
+            echo "No blog-worthy platform changes in this PR."
+            exit 0
+          fi
+
+          if [[ "$has_post" == "true" && "$has_readme" == "true" ]]; then
+            echo "PR includes a blog post update and docs/blogs/README.md entry."
+            exit 0
+          fi
+
+          if [[ "$HAS_NO_BLOG_LABEL" == "true" ]]; then
+            echo "PR carries 'no-blog' label (consolidating into a future post)."
+            exit 0
+          fi
+
+          echo "ERROR: This PR modifies blog-worthy files without a blog post:"
+          printf '  - %s\n' "${blog_worthy[@]}"
+          echo ""
+          echo "To pass this check, either:"
+          echo "  1. Draft a post with ./scripts/new-blog-post.sh <slug> \"<Title>\" and update docs/blogs/README.md, or"
+          echo "  2. Apply the 'no-blog' label to consolidate this change later."
+          exit 1
+
+  blog-main-queue:
+    name: Blog Queue on Direct Push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect uncovered changes on master
+        id: scan
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          range="${BEFORE_SHA}..${AFTER_SHA}"
+          if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+            range="${AFTER_SHA}~1..${AFTER_SHA}"
+          fi
+
+          if git log --format='%B' "$range" | grep -qF '[skip-blog]'; then
+            echo "Commit message contains [skip-blog]; skipping queue update."
+            echo "needs_queue=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          mapfile -t changed < <(git diff --name-only "$range")
+          has_blog_post=false
+          blog_worthy=()
+          for f in "${changed[@]}"; do
+            if [[ "$f" =~ ^docs/blogs/post-[0-9]{2}-.*\.md$ ]]; then
+              has_blog_post=true
+            fi
+            if [[ "$f" =~ ^(src/|scraper/|docs/design\.md$) ]]; then
+              blog_worthy+=("$f")
+            fi
+          done
+
+          if [[ "$has_blog_post" == "true" || ${#blog_worthy[@]} -eq 0 ]]; then
+            echo "No uncovered blog-worthy commits to queue."
+            echo "needs_queue=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          commits_md="$(git log --no-merges --format='- `%h` %ad — %s' --date=short "$range")"
+          files_md="$(printf '  - `%s`\n' "${blog_worthy[@]}")"
+
+          {
+            echo "needs_queue=true"
+            echo "commits_md<<EOF_COMMITS"
+            echo "$commits_md"
+            echo "EOF_COMMITS"
+            echo "files_md<<EOF_FILES"
+            echo "$files_md"
+            echo "EOF_FILES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Update rolling blog-queue issue
+        if: steps.scan.outputs.needs_queue == 'true'
+        uses: actions/github-script@v7
+        env:
+          COMMITS_MD: ${{ steps.scan.outputs.commits_md }}
+          FILES_MD: ${{ steps.scan.outputs.files_md }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const labelName = 'blog-queue';
+            const issueTitle = '[Blog Queue] Uncovered app/scraper changes';
+
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: labelName });
+            } catch (err) {
+              if (err.status === 404) {
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name: labelName,
+                  color: '0e8a16',
+                  description: 'App/scraper changes awaiting consolidated blog coverage'
+                });
+              } else {
+                throw err;
+              }
+            }
+
+            const issues = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: 'open',
+              labels: labelName,
+              per_page: 20
+            });
+            const existing = issues.data.find((i) => i.title === issueTitle);
+
+            const commitLines = (process.env.COMMITS_MD || '')
+              .split('\n')
+              .map((l) => l.trimEnd())
+              .filter(Boolean);
+            const filesMd = (process.env.FILES_MD || '').trimEnd();
+
+            if (!existing) {
+              const body = [
+                'App or scraper changes pushed directly to `master` without a corresponding blog post:',
+                '',
+                '### Pending Commits',
+                ...commitLines,
+                '',
+                '<details><summary>Latest changed files</summary>',
+                '',
+                filesMd,
+                '',
+                '</details>',
+                '',
+                'Close this issue once a post covers these changes, or use `[skip-blog]` in commit messages for minor edits.'
+              ].join('\n');
+
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title: issueTitle,
+                body,
+                labels: [labelName]
+              });
+              return;
+            }
+
+            const currentBody = existing.body || '';
+            const newLines = commitLines.filter((line) => {
+              const m = line.match(/`([0-9a-f]{7,40})`/);
+              return !m || !currentBody.includes('`' + m[1] + '`');
+            });
+
+            if (newLines.length === 0) {
+              core.info('All commits already recorded in rolling blog-queue issue.');
+              return;
+            }
+
+            const updatedBody = [
+              currentBody.trimEnd(),
+              '',
+              ...newLines,
+              '',
+              '<details><summary>Changed files (latest push)</summary>',
+              '',
+              filesMd,
+              '',
+              '</details>'
+            ].join('\n');
+
+            await github.rest.issues.update({
+              owner,
+              repo,
+              issue_number: existing.number,
+              body: updatedBody
+            });
