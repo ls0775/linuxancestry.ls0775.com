@@ -1,9 +1,12 @@
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fetch_distros import parse_distribution_page  # noqa: E402
+import download_logos  # noqa: E402
+import fetch_distros  # noqa: E402
+from fetch_distros import CRAWL_DELAY, parse_distribution_page  # noqa: E402
 
 # Trimmed from https://distrowatch.com/table.php?distribution=omarchy. The
 # <li> tags are unclosed on the real page too.
@@ -56,3 +59,48 @@ def test_description_excludes_header_and_stats():
         'Omarchy is an Arch-based Linux distribution featuring the Hyprland '
         'tiling window manager. It ships with what a developer would need.'
     )
+
+
+def test_compute_request_delay_never_drops_below_crawl_delay():
+    assert CRAWL_DELAY >= 15.0
+    assert fetch_distros.compute_request_delay(CRAWL_DELAY, rng=lambda: 0.0) == CRAWL_DELAY
+    assert fetch_distros.compute_request_delay(CRAWL_DELAY, rng=lambda: 0.5) > CRAWL_DELAY
+    assert fetch_distros.compute_request_delay(CRAWL_DELAY, rng=lambda: 1.0) > CRAWL_DELAY
+
+    for _ in range(100):
+        sample = fetch_distros.compute_request_delay(CRAWL_DELAY)
+        assert sample >= CRAWL_DELAY
+
+
+def test_compute_request_delay_clamps_sub_minimum_and_preserves_higher_delays():
+    assert fetch_distros.compute_request_delay(0.15, rng=lambda: 0.0) == CRAWL_DELAY
+    assert fetch_distros.compute_request_delay(5.0, rng=lambda: 0.0) == CRAWL_DELAY
+    assert fetch_distros.compute_request_delay(20.0, rng=lambda: 0.0) == 20.0
+    assert fetch_distros.compute_request_delay(20.0, rng=lambda: 0.5) > 20.0
+
+
+def test_download_logos_enforces_crawl_delay_floor(tmp_path, monkeypatch):
+    assert download_logos.RATE_LIMIT_S >= 15.0
+
+    public_dir = tmp_path / 'public'
+    public_dir.mkdir()
+    (public_dir / 'distros.json').write_text(
+        json.dumps([
+            {'id': 'alpha', 'icon': 'https://distrowatch.com/images/alpha.png'},
+            {'id': 'beta', 'icon': 'https://distrowatch.com/images/beta.png'},
+        ]),
+        encoding='utf-8',
+    )
+
+    class FakeResponse:
+        status_code = 200
+        headers = {'Content-Type': 'image/png'}
+        content = b'\x89PNG\r\n\x1a\n' + b'x' * 600
+
+    sleeps = []
+    monkeypatch.setattr(download_logos.requests, 'get', lambda *args, **kwargs: FakeResponse())
+    monkeypatch.setattr(download_logos.time, 'sleep', lambda s: sleeps.append(s))
+
+    download_logos.main(root=tmp_path, refresh=True)
+    assert len(sleeps) >= 1
+    assert all(s >= 15.0 for s in sleeps)

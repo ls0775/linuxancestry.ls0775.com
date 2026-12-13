@@ -14,13 +14,16 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Optional
 
 import requests
+
+from fetch_distros import CRAWL_DELAY, compute_request_delay
 
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36',
 }
-RATE_LIMIT_S = 0.15  # seconds between requests
+RATE_LIMIT_S = CRAWL_DELAY  # DistroWatch robots.txt Crawl-Delay minimum
 
 
 def get_logo_url(distro: dict) -> str:
@@ -41,10 +44,12 @@ def is_png(resp) -> bool:
             and len(resp.content) > 500)
 
 
-def main():
-    refresh = '--refresh' in sys.argv
+def main(root: Optional[Path] = None, refresh: Optional[bool] = None):
+    if refresh is None:
+        refresh = '--refresh' in sys.argv
+    if root is None:
+        root = Path(__file__).parent.parent
 
-    root = Path(__file__).parent.parent
     distros_json = root / 'public' / 'distros.json'
     logos_dir = root / 'public' / 'logos'
     logos_dir.mkdir(exist_ok=True)
@@ -84,7 +89,7 @@ def main():
             failed += 1
             print(f'  ✗  {dist_id}  ({exc})')
 
-        time.sleep(RATE_LIMIT_S)
+        time.sleep(compute_request_delay(RATE_LIMIT_S))
 
     print(f'\nDone: {downloaded} downloaded, {skipped} skipped, {failed} failed')
     print(f'Logos saved to: {logos_dir}')

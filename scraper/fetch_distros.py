@@ -34,6 +34,16 @@ BASE_URL = "https://distrowatch.com"
 CRAWL_DELAY = 15.0
 
 
+def compute_request_delay(
+    delay: float = CRAWL_DELAY,
+    jitter_fraction: float = 0.2,
+    rng=random.random,
+) -> float:
+    """Return a sleep duration >= CRAWL_DELAY with additive random jitter."""
+    floor = max(delay, CRAWL_DELAY)
+    return floor + floor * max(0.0, jitter_fraction) * rng()
+
+
 def sanitize_date(date_str: str) -> str:
     """
     Sanitize date strings from DistroWatch format to YYYY-MM-DD
@@ -396,10 +406,9 @@ def fetch_all_distributions(output_file: Optional[str] = None, use_cache: bool =
                 with open(cache_file, 'w', encoding='utf-8') as f:
                     json.dump(all_distros, f, indent=2, ensure_ascii=False)
                 
-            # Respectful delay with jitter
+            # Respectful delay with additive jitter (never below CRAWL_DELAY)
             if i < len(distro_list):
-                jittered_delay = delay * (0.8 + random.random() * 0.4)
-                time.sleep(jittered_delay)
+                time.sleep(compute_request_delay(delay))
                 
     except KeyboardInterrupt:
         print("\n\nUser interrupted! Saving current progress...")
