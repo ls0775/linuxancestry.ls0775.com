@@ -102,40 +102,50 @@ body {
 }
 
 /* Safe-area-aware chrome and floating panels (viewport-fit=cover). */
+.app-header,
+.app-notice,
+.toolbar-panel,
+.toolbar-actions,
+.detail-panel {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+}
+
 .app-header {
-    padding-top: calc(1rem + env(safe-area-inset-top, 0px));
-    padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+    padding-top: calc(1rem + var(--safe-top));
+    padding-right: calc(1.5rem + var(--safe-right));
     padding-bottom: 1rem;
-    padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+    padding-left: calc(1.5rem + var(--safe-left));
 }
 
 .app-notice {
-    padding: 1.5rem calc(1.5rem + env(safe-area-inset-right, 0px)) calc(1.5rem + env(safe-area-inset-bottom, 0px)) calc(1.5rem + env(safe-area-inset-left, 0px));
+    padding: 1.5rem calc(1.5rem + var(--safe-right)) calc(1.5rem + var(--safe-bottom)) calc(1.5rem + var(--safe-left));
 }
 
 .toolbar-panel {
-    top: 0.75rem;
-    left: calc(0.75rem + env(safe-area-inset-left, 0px));
-    max-width: calc(100% - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    --panel-gap: 0.75rem;
+    top: var(--panel-gap);
+    left: calc(var(--panel-gap) + var(--safe-left));
+    max-width: calc(100% - 2 * var(--panel-gap) - var(--safe-left) - var(--safe-right));
 }
 
 .toolbar-actions {
     top: 1rem;
-    right: calc(1rem + env(safe-area-inset-right, 0px));
+    right: calc(1rem + var(--safe-right));
 }
 
 .detail-panel {
-    right: calc(1rem + env(safe-area-inset-right, 0px));
-    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100% - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    max-height: calc(100% - 2rem - env(safe-area-inset-bottom, 0px));
+    right: calc(1rem + var(--safe-right));
+    bottom: calc(1rem + var(--safe-bottom));
+    max-width: calc(100% - 2rem - var(--safe-left) - var(--safe-right));
+    max-height: calc(100% - 2rem - var(--safe-bottom));
 }
 
 @media (min-width: 640px) {
     .toolbar-panel {
-        top: 1rem;
-        left: calc(1rem + env(safe-area-inset-left, 0px));
-        max-width: calc(100% - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+        --panel-gap: 1rem;
     }
 }
 
