@@ -30,16 +30,21 @@ export function buildIndex(data: DistroNode[]): DistroIndex {
     return { byId, childrenOf };
 }
 
+/** True if `d` had started by the end of `year` and was not discontinued before `year` began. */
+export function isActiveInYear(d: DistroNode, year: number): boolean {
+    if (getYear(d.start) >= year + 1) return false;
+    if (!d.stop) return true;
+    return getYear(d.stop) >= year;
+}
+
 /**
  * Distros that existed in `year`: began on or before the end of that year and,
  * unless `showAll`, had not stopped before the year began.
  */
 export function filterByTimeline(data: DistroNode[], year: number, showAll: boolean): DistroNode[] {
-    return data.filter(d => {
-        if (getYear(d.start) >= year + 1) return false;
-        if (showAll || !d.stop) return true;
-        return getYear(d.stop) >= year;
-    });
+    return showAll
+        ? data.filter(d => getYear(d.start) < year + 1)
+        : data.filter(d => isActiveInYear(d, year));
 }
 
 /** Names from the root-most ancestor down to `node`, capped at `maxDepth`. */
@@ -104,7 +109,7 @@ export function computeStats(data: DistroNode[], year: number, showAll: boolean,
     const existed = data.filter(d => getYear(d.start) < year + 1);
     const stats: TreeStats = {
         total: existed.length,
-        active: existed.filter(d => !d.stop).length,
+        active: existed.filter(d => isActiveInYear(d, year)).length,
     };
     if (highlight) {
         stats.selectedName = highlight.name;

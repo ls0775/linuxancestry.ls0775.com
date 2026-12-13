@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DistroNode } from '../../hooks/useDistroData';
 import {
     buildHierarchy, buildIndex, computeStats, countDescendants, filterByTimeline,
-    getAncestryPath, getFamilyId, getRelatedIds, ROOT_ID,
+    getAncestryPath, getFamilyId, getRelatedIds, isActiveInYear, ROOT_ID,
 } from '../lineage';
 
 const data: DistroNode[] = [
@@ -63,6 +63,38 @@ describe('computeStats', () => {
         expect(s.active).toBe(5);
         expect(s.selectedName).toBe('Debian');
         expect(s.selectedChildren).toBe(2);
+    });
+
+    it('counts distributions active in a historical year even if discontinued later', () => {
+        // corel started 1999.11.15 and stopped 2001.06.01, so in 2000 all 3 existing distros were active.
+        const s = computeStats(data, 2000, false, null);
+        expect(s.total).toBe(3);
+        expect(s.active).toBe(3);
+    });
+
+    it('counts a distribution as active during its discontinuation year and excludes it afterwards', () => {
+        const inStopYear = computeStats(data, 2001, false, null);
+        expect(inStopYear.total).toBe(3);
+        expect(inStopYear.active).toBe(3);
+
+        const afterStopYear = computeStats(data, 2002, false, null);
+        expect(afterStopYear.total).toBe(3);
+        expect(afterStopYear.active).toBe(2);
+    });
+
+    it('matches distributions active in the current year (no stop date or stopped this year)', () => {
+        const currentYear = 2026;
+        const extended: DistroNode[] = [
+            ...data,
+            { id: 'prev', name: 'Prev', parent: null, start: '2020.01.01', stop: '2025.01.01' },
+            { id: 'thisyear', name: 'ThisYear', parent: null, start: '2020.01.01', stop: '2026.03.01' },
+        ];
+        const s = computeStats(extended, currentYear, false, null);
+        expect(s.total).toBe(8);
+        // 5 with no stop + thisyear (stopped in 2026) = 6; corel (2001) and prev (2025) are excluded
+        expect(s.active).toBe(6);
+        expect(isActiveInYear(extended[extended.length - 1], currentYear)).toBe(true);
+        expect(isActiveInYear(extended[extended.length - 2], currentYear)).toBe(false);
     });
 });
 
