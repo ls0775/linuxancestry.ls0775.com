@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFallbackLogoUrl, getLogoUrl, getPopularityRank, getYear, parseDate } from '../distroUtils';
+import { getLogoDisplay, getLogoUrl, getPopularityRank, getYear, parseDate } from '../distroUtils';
 
 describe('parseDate', () => {
     it('parses dotted and dashed dates', () => {
@@ -32,10 +32,21 @@ describe('getYear', () => {
 });
 
 describe('logo helpers', () => {
-    it('prefers the local logo and falls back to icon then DistroWatch', () => {
+    it('always uses the local self-hosted logo URL and ignores external icon URLs', () => {
         expect(getLogoUrl({ id: 'ubuntu', name: 'Ubuntu' })).toBe('/logos/ubuntu.png');
-        expect(getFallbackLogoUrl({ id: 'x', name: 'X', icon: 'https://e.g/x.png' })).toBe('https://e.g/x.png');
-        expect(getFallbackLogoUrl({ id: 'Foo_Bar', name: 'Foo' })).toBe('https://distrowatch.com/images/y9go/foobar.png');
+        expect(getLogoUrl({ id: 'x', name: 'X', icon: 'https://distrowatch.com/images/y9go/x.png' })).toBe('/logos/x.png');
+    });
+
+    it('hides both logo image and medallion when zoomed out', () => {
+        expect(getLogoDisplay(false, 'pending')).toEqual({ showImage: false, showMedallion: false });
+        expect(getLogoDisplay(false, 'loaded')).toEqual({ showImage: false, showMedallion: false });
+        expect(getLogoDisplay(false, 'missing')).toEqual({ showImage: false, showMedallion: false });
+    });
+
+    it('keeps medallion hidden until a zoomed-in logo loads, and hides both when missing', () => {
+        expect(getLogoDisplay(true, 'pending')).toEqual({ showImage: true, showMedallion: false });
+        expect(getLogoDisplay(true, 'loaded')).toEqual({ showImage: true, showMedallion: true });
+        expect(getLogoDisplay(true, 'missing')).toEqual({ showImage: false, showMedallion: false });
     });
 });
 

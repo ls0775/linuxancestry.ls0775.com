@@ -33,16 +33,28 @@ export function getYear(d?: string | null): number {
 
 // ─── Logo helpers ─────────────────────────────────────────────────────────────
 
-/** Primary URL: locally cached logo. */
+export type LogoStatus = 'pending' | 'loaded' | 'missing';
+
+export interface LogoDisplay {
+    showImage: boolean;
+    showMedallion: boolean;
+}
+
+/** Local self-hosted logo URL. */
 export function getLogoUrl(node: DistroNode): string {
     return `/logos/${node.id}.png`;
 }
 
-/** Fallback URL when local logo 404s. */
-export function getFallbackLogoUrl(node: DistroNode): string {
-    if (node.icon) return node.icon;
-    const slug = node.id.toLowerCase().replace(/[^a-z0-9]/g, '');
-    return `https://distrowatch.com/images/y9go/${slug}.png`;
+/**
+ * Visibility of a tree node's logo image and medallion disc for a given zoom state.
+ * The medallion stays hidden until the local image confirms load so distributions
+ * without a local logo keep their coloured or hollow dot visible.
+ */
+export function getLogoDisplay(zoomedIn: boolean, status: LogoStatus): LogoDisplay {
+    if (!zoomedIn || status === 'missing') {
+        return { showImage: false, showMedallion: false };
+    }
+    return { showImage: true, showMedallion: status === 'loaded' };
 }
 
 // ─── Popularity ───────────────────────────────────────────────────────────────

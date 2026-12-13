@@ -8,6 +8,7 @@ import { getYear, getPopularityRank } from '../utils/distroUtils';
 import { buildHierarchy, getFamilyId, MIN_YEAR, ROOT_ID } from '../utils/lineage';
 import { dateStamp, exportViewport, slugify } from '../utils/svgExport';
 import { cullLabels, estimateTextWidth, frameThrottle, LOGO_ZOOM_FACTOR, rankLimitForZoom, type LabelCandidate } from '../utils/labelCulling';
+import { createLogoMedallionController, type LogoMedallionController } from '../utils/logoMedallion';
 import { useSvgSize } from '../hooks/useSvgSize';
 import { useTreeState } from '../hooks/useTreeState';
 import type { DistroNode } from '../hooks/useDistroData';
@@ -45,6 +46,7 @@ interface Groups {
     xScale: d3.ScaleLinear<number, number>;
     treeLayout: d3.TreeLayout<DistroNode>;
     applyZoomLevel: () => void;
+    logoMedallions: LogoMedallionController;
 }
 
 const rankOf = (d: HNode): number => (d.data.id === ROOT_ID ? 0 : getPopularityRank(d.data));
@@ -163,6 +165,7 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
             const gGrid = gZoom.append('g').attr('class', 'year-grid');
             const gLink = gZoom.append('g').attr('class', 'links');
             const gNode = gZoom.append('g').attr('class', 'nodes');
+            const logoMedallions = createLogoMedallionController();
 
             const updateStickyAxis = (transform: d3.ZoomTransform) => {
                 const { k, x: tx } = transform;
@@ -195,7 +198,7 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
                     .attr('stroke-width', Math.max(NODE_R * 0.3, RING_PX / k));
                 gNode.selectAll<SVGCircleElement, HNode>('circle.node-hit').attr('r', HIT_PX / k);
                 gLink.selectAll('path.link-hit').attr('stroke-width', Math.max(6, LINK_HIT_PX / k));
-                gNode.selectAll('.node-logo, .node-logo-bg').style('display', () => (zoomFactor >= LOGO_ZOOM_FACTOR ? null : 'none'));
+                logoMedallions.syncAll(gNode, zoomFactor >= LOGO_ZOOM_FACTOR);
 
                 const candidates: LabelCandidate[] = [];
                 gNode.selectAll<SVGTextElement, HNode>('text.node-label').each(function (d) {
@@ -238,10 +241,10 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
                 .size([CHART_HEIGHT, CHART_WIDTH])
                 .separation((a, b) => (a.parent === b.parent ? 15 : 30));
 
-            groupsRef.current = { gZoom, gGrid, gLink, gNode, xScale, treeLayout, applyZoomLevel };
+            groupsRef.current = { gZoom, gGrid, gLink, gNode, xScale, treeLayout, applyZoomLevel, logoMedallions };
         }
 
-        const { gGrid, gLink, gNode, xScale, treeLayout, applyZoomLevel } = groupsRef.current;
+        const { gGrid, gLink, gNode, xScale, treeLayout, applyZoomLevel, logoMedallions } = groupsRef.current;
         const duration = 400;
         const colorScale = d3.scaleOrdinal<string>(theme.families);
         const highlighted = (id: string) => !!activeHighlightNode && !!relatedIds?.has(id);
@@ -351,19 +354,15 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
 
         nodeEnter.append('circle').attr('class', 'node-hit').attr('fill', 'transparent').attr('r', NODE_R);
         nodeEnter.append('circle').attr('class', 'node-dot').attr('r', NODE_R);
-        // Logo medallion — page-coloured disc with a hairline ring, shown when zoomed in.
-        nodeEnter.append('circle')
-            .attr('class', 'node-logo-bg')
-            .attr('r', LOGO_TILE / 2)
-            .attr('fill', theme.bg).attr('stroke', theme.rule).attr('stroke-width', 2)
-            .style('display', 'none').style('pointer-events', 'none');
-        nodeEnter.append('image')
-            .attr('class', 'node-logo')
-            .attr('href', d => `/logos/${d.data.id}.png`)
-            .attr('x', -LOGO_IMG / 2).attr('y', -LOGO_IMG / 2).attr('width', LOGO_IMG).attr('height', LOGO_IMG)
-            .attr('preserveAspectRatio', 'xMidYMid meet')
-            .attr('clip-path', 'url(#timeline-logo-clip)')
-            .style('display', 'none').style('pointer-events', 'none');
+        // Logo medallion — page-coloured disc with a hairline ring, shown once the local logo loads.
+        logoMedallions.append(nodeEnter.filter(d => d.data.id !== ROOT_ID), {
+            tileSize: LOGO_TILE,
+            imageSize: LOGO_IMG,
+            strokeWidth: 2,
+            clipPathId: 'timeline-logo-clip',
+            fill: theme.bg,
+            stroke: theme.rule,
+        });
         nodeEnter.append('text')
             .attr('class', 'node-label')
             .attr('text-anchor', 'start').attr('dominant-baseline', 'middle').attr('x', LABEL_OFFSET)

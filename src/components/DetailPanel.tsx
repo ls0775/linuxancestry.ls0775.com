@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { DistroNode } from '../hooks/useDistroData';
-import { getLogoUrl, getFallbackLogoUrl } from '../utils/distroUtils';
+import { getLogoUrl } from '../utils/distroUtils';
 import { PopularityBadge, AncestryBreadcrumb } from './DistroWidgets';
 
 interface DetailPanelProps {
@@ -10,6 +10,8 @@ interface DetailPanelProps {
 }
 
 const DetailPanel: React.FC<DetailPanelProps> = ({ node, ancestryPath, onClose }) => {
+    const [failedLogoIds, setFailedLogoIds] = useState<ReadonlySet<string>>(() => new Set());
+    const showLogo = !failedLogoIds.has(node.id);
     const parentName = ancestryPath.length > 1 ? ancestryPath[ancestryPath.length - 2] : node.parent;
     return (
     <aside className="panel detail-panel absolute z-20 w-[22rem] overflow-y-auto p-5 flex flex-col gap-4" aria-label={node.name}>
@@ -21,12 +23,20 @@ const DetailPanel: React.FC<DetailPanelProps> = ({ node, ancestryPath, onClose }
                 </div>
                 <AncestryBreadcrumb path={ancestryPath} />
             </div>
-            <img
-                src={getLogoUrl(node)}
-                alt=""
-                className="w-12 h-12 object-contain shrink-0"
-                onError={(e) => { const t = e.target as HTMLImageElement; t.onerror = null; t.src = getFallbackLogoUrl(node); }}
-            />
+            {showLogo && (
+                <img
+                    key={node.id}
+                    src={getLogoUrl(node)}
+                    alt=""
+                    className="w-12 h-12 object-contain shrink-0"
+                    onError={() => setFailedLogoIds(prev => {
+                        if (prev.has(node.id)) return prev;
+                        const next = new Set(prev);
+                        next.add(node.id);
+                        return next;
+                    })}
+                />
+            )}
         </div>
 
         <dl className="flex gap-6 text-[0.95rem] pt-3 border-t border-rule">
