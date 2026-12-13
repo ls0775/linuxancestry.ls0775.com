@@ -7,7 +7,7 @@ https://linuxancestry.ls0775.com
 Around 1,100 distributions listed on DistroWatch are drawn as a tree. You can
 view it as a timeline (x axis is the year of first release) or as a radial map
 (distance from the centre is the year). Click a distro to see its parents and
-children; drag the year slider to watch families appear and die off.
+children; drag the year slider to watch families appear and die off. You can also export the current viewport as a self-contained SVG.
 
 This grew out of [LinuxTimeline](https://github.com/ls0775/LinuxTimeline) and
 the static SVG produced by
@@ -41,10 +41,10 @@ if you would rather not install anything locally.
 - Logos live in `public/logos/` so the site does not lean on DistroWatch at
   runtime.
 - The look follows [docs/design.md](docs/design.md): off-white page, dark
-  grey text, no shadows or animation.
+  grey text, no shadows or entrance animation (user-triggered transitions respect `prefers-reduced-motion`; see [ADR-0001](docs/adr/0001-interactive-viz-calm-light-deviations.md)).
 
 Pushing to `master` runs the GitHub Actions workflow, which lints, tests,
-builds and deploys to Azure Static Web Apps.
+builds and deploys to Azure Static Web Apps. A second workflow (`.github/workflows/blog-check.yml`) validates `docs/blogs/`, gates app/scraper PRs for blog coverage or a `no-blog` label, and syncs blog updates.
 
 ## Data and attribution
 
