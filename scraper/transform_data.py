@@ -231,17 +231,24 @@ def validate_ancestry(distros: List[Dict]) -> List[Dict]:
     canonical_ids = {d['id'].lower(): d['id'] for d in distros if d.get('id')}
     valid_ids_lower = set(canonical_ids.keys())
 
+    def resolve_valid_parent(candidate_id: Optional[str], self_id_lower: str) -> Optional[str]:
+        if not candidate_id:
+            return None
+        key = candidate_id.lower()
+        if key == 'fork' or key == self_id_lower:
+            return None
+        return canonical_ids.get(key)
+
     for distro in distros:
-        distro_id = distro.get('id', '')
-        distro_id_lower = distro_id.lower()
+        distro_id_lower = distro.get('id', '').lower()
         current_parent = distro.get('parent')
 
         if not current_parent:
             continue
 
-        parent_lower = current_parent.lower()
-        if parent_lower != 'fork' and parent_lower != distro_id_lower and parent_lower in canonical_ids:
-            distro['parent'] = canonical_ids[parent_lower]
+        resolved = resolve_valid_parent(current_parent, distro_id_lower)
+        if resolved:
+            distro['parent'] = resolved
             continue
 
         new_parent = None
@@ -249,9 +256,8 @@ def validate_ancestry(distros: List[Dict]) -> List[Dict]:
             for candidate in (c.strip() for c in distro['based_on'].split(',')):
                 if candidate.lower() == 'fork':
                     continue
-                norm = normalize_parent_name(candidate, valid_ids_lower)
-                if norm and norm in canonical_ids and norm != 'fork' and norm != distro_id_lower:
-                    new_parent = canonical_ids[norm]
+                new_parent = resolve_valid_parent(normalize_parent_name(candidate, valid_ids_lower), distro_id_lower)
+                if new_parent:
                     break
 
         distro['parent'] = new_parent

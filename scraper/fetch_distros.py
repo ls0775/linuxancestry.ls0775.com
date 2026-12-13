@@ -32,16 +32,13 @@ BASE_URL = "https://distrowatch.com"
 
 # DistroWatch robots.txt declares "Crawl-Delay: 15". Do not go below this.
 CRAWL_DELAY = 15.0
+JITTER_FRACTION = 0.2
 
 
-def compute_request_delay(
-    delay: float = CRAWL_DELAY,
-    jitter_fraction: float = 0.2,
-    rng=random.random,
-) -> float:
+def compute_request_delay(delay: float = CRAWL_DELAY, rng=random.random) -> float:
     """Return a sleep duration >= CRAWL_DELAY with additive random jitter."""
     floor = max(delay, CRAWL_DELAY)
-    return floor + floor * max(0.0, jitter_fraction) * rng()
+    return floor + floor * JITTER_FRACTION * rng()
 
 
 def sanitize_date(date_str: str) -> str:

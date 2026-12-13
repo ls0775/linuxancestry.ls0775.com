@@ -106,7 +106,7 @@ export interface TreeStats {
 }
 
 export function computeStats(data: DistroNode[], year: number, showAll: boolean, highlight: DistroNode | null): TreeStats {
-    const existed = data.filter(d => getYear(d.start) < year + 1);
+    const existed = filterByTimeline(data, year, true);
     const stats: TreeStats = {
         total: existed.length,
         active: existed.filter(d => isActiveInYear(d, year)).length,
