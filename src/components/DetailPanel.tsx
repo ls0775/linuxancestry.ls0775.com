@@ -12,7 +12,7 @@ interface DetailPanelProps {
 const DetailPanel: React.FC<DetailPanelProps> = ({ node, ancestryPath, onClose }) => {
     const parentName = ancestryPath.length > 1 ? ancestryPath[ancestryPath.length - 2] : node.parent;
     return (
-    <aside className="panel absolute bottom-4 right-4 z-20 w-[22rem] max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] overflow-y-auto p-5 flex flex-col gap-4" aria-label={node.name}>
+    <aside className="panel detail-panel absolute z-20 w-[22rem] overflow-y-auto p-5 flex flex-col gap-4" aria-label={node.name}>
         <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
                 <div className="flex items-baseline gap-3 flex-wrap">

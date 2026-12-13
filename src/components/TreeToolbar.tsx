@@ -24,7 +24,7 @@ const TreeToolbar: React.FC<TreeToolbarProps> = ({ state, onFit, onExport }) => 
 
     return (
         <>
-            <div className="panel absolute top-3 left-3 sm:top-4 sm:left-4 z-20 w-[26rem] max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-2rem)] p-4 sm:p-5 flex flex-col gap-4">
+            <div className="panel toolbar-panel absolute z-20 w-[26rem] p-4 sm:p-5 flex flex-col gap-4">
                 <div className="flex items-baseline gap-x-5 gap-y-2 flex-wrap text-[0.95rem]">
                     <SearchBox
                         className="flex-1 min-w-[10rem]"
@@ -48,7 +48,7 @@ const TreeToolbar: React.FC<TreeToolbarProps> = ({ state, onFit, onExport }) => 
                 />
                 <div className="flex sm:hidden items-baseline gap-5 text-[0.95rem] pt-3 border-t border-rule">{actions}</div>
             </div>
-            <div className="hidden sm:flex absolute top-4 right-4 z-20 items-baseline gap-5 text-[0.95rem]">{actions}</div>
+            <div className="toolbar-actions hidden sm:flex absolute z-20 items-baseline gap-5 text-[0.95rem]">{actions}</div>
         </>
     );
 };

@@ -8,7 +8,7 @@ const RadialTree = lazy(() => import('./components/RadialTree'));
 type ViewMode = 'tree' | 'radial';
 
 const Notice = ({ children }: { children: React.ReactNode }) => (
-  <div className="p-6 max-w-[34rem] text-[0.95rem]">{children}</div>
+  <div className="app-notice max-w-[34rem] text-[0.95rem]">{children}</div>
 );
 
 function App() {
@@ -16,8 +16,8 @@ function App() {
   const { data, isLoading, error, reload } = useDistroData();
 
   return (
-    <div className="h-screen flex flex-col">
-      <header className="shrink-0 flex items-baseline justify-between gap-6 px-6 py-4 border-b border-rule">
+    <div className="app-shell flex flex-col">
+      <header className="app-header shrink-0 flex items-baseline justify-between gap-6 border-b border-rule">
         <div className="flex items-baseline gap-4 min-w-0">
           <h1 className="text-2xl font-normal leading-none">Linux Ancestry</h1>
           <p className="hidden md:block text-[0.95rem] font-light text-muted truncate">

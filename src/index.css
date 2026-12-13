@@ -90,6 +90,55 @@ body {
     width: 100%;
 }
 
+/* Full-viewport container: 100svh prevents mobile browser chrome from clipping controls, with 100vh fallback. */
+.app-shell {
+    height: 100vh;
+}
+
+@supports (height: 100svh) {
+    .app-shell {
+        height: 100svh;
+    }
+}
+
+/* Safe-area-aware chrome and floating panels (viewport-fit=cover). */
+.app-header {
+    padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+    padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+    padding-bottom: 1rem;
+    padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+}
+
+.app-notice {
+    padding: 1.5rem calc(1.5rem + env(safe-area-inset-right, 0px)) calc(1.5rem + env(safe-area-inset-bottom, 0px)) calc(1.5rem + env(safe-area-inset-left, 0px));
+}
+
+.toolbar-panel {
+    top: 0.75rem;
+    left: calc(0.75rem + env(safe-area-inset-left, 0px));
+    max-width: calc(100% - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+
+.toolbar-actions {
+    top: 1rem;
+    right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+.detail-panel {
+    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100% - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-height: calc(100% - 2rem - env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+    .toolbar-panel {
+        top: 1rem;
+        left: calc(1rem + env(safe-area-inset-left, 0px));
+        max-width: calc(100% - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    }
+}
+
 a {
     color: var(--link);
     text-decoration: underline;
