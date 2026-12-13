@@ -30,15 +30,20 @@ export function createLogoMedallionController(): LogoMedallionController {
     const statusById = new Map<string, LogoStatus>();
     let zoomedIn = false;
 
-    const syncGroup = (group: SVGGElement, id: string) => {
+    const syncContainer = (container: Element, id: string) => {
         const status = statusById.get(id) ?? 'pending';
         const { showImage, showMedallion } = getLogoDisplay(zoomedIn, status);
-        const logo = group.querySelector<SVGElement>('.node-logo');
-        const bg = group.querySelector<SVGElement>('.node-logo-bg');
+        const logo = container.querySelector<SVGElement>('.node-logo');
+        const bg = container.querySelector<SVGElement>('.node-logo-bg');
         const nextLogo = showImage ? '' : 'none';
         const nextBg = showMedallion ? '' : 'none';
         if (logo && logo.style.display !== nextLogo) logo.style.display = nextLogo;
         if (bg && bg.style.display !== nextBg) bg.style.display = nextBg;
+    };
+
+    const recordStatus = (img: SVGImageElement, id: string, status: LogoStatus) => {
+        statusById.set(id, status);
+        if (img.parentElement) syncContainer(img.parentElement, id);
     };
 
     return {
@@ -63,23 +68,15 @@ export function createLogoMedallionController(): LogoMedallionController {
                 .attr('clip-path', `url(#${spec.clipPathId})`)
                 .style('display', 'none')
                 .style('pointer-events', 'none')
-                .on('load', function (_event, d) {
-                    statusById.set(d.data.id, 'loaded');
-                    const group = this.closest<SVGGElement>('g.node-group');
-                    if (group) syncGroup(group, d.data.id);
-                })
-                .on('error', function (_event, d) {
-                    statusById.set(d.data.id, 'missing');
-                    const group = this.closest<SVGGElement>('g.node-group');
-                    if (group) syncGroup(group, d.data.id);
-                })
+                .on('load', function (_event, d) { recordStatus(this, d.data.id, 'loaded'); })
+                .on('error', function (_event, d) { recordStatus(this, d.data.id, 'missing'); })
                 .attr('href', d => (statusById.get(d.data.id) === 'missing' ? null : getLogoUrl(d.data)));
         },
 
         syncAll(gNode, nextZoomedIn) {
             zoomedIn = nextZoomedIn;
             gNode.selectAll<SVGGElement, { data: DistroNode }>('g.node-group').each(function (d) {
-                syncGroup(this, d.data.id);
+                syncContainer(this, d.data.id);
             });
         },
     };
