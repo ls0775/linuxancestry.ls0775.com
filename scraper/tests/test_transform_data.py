@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fetch_distros import sanitize_date  # noqa: E402
-from transform_data import merge_record, merge_records, normalize_parent_name  # noqa: E402
+from transform_data import merge_record, merge_records, normalize_parent_name, validate_ancestry  # noqa: E402
 
 
 def existing_ubuntu(**overrides):
@@ -113,3 +113,85 @@ def test_sanitize_date():
     assert sanitize_date('2004.10.20') == '2004-10-20'
     assert sanitize_date('2004-XX-XX') == '2004-01-01'
     assert sanitize_date('') == ''
+
+
+def _has_cycle(records):
+    by_id = {d['id']: d.get('parent') for d in records}
+    for start in by_id:
+        seen = set()
+        curr = start
+        while curr:
+            if curr in seen:
+                return True
+            seen.add(curr)
+            curr = by_id.get(curr)
+    return False
+
+
+def test_merge_records_breaks_2_node_cycle_deterministically():
+    existing = [
+        {'id': 'a', 'name': 'A', 'parent': 'b', 'start': '2000.01.01'},
+        {'id': 'b', 'name': 'B', 'parent': None, 'start': '2001.01.01'},
+    ]
+    new = [
+        {'id': 'a', 'name': 'A', 'parent': None, 'start': '2000.01.01'},
+        {'id': 'b', 'name': 'B', 'parent': 'a', 'start': '2001.01.01'},
+    ]
+
+    merged_forward = merge_records(new, existing)
+    merged_reversed = merge_records(list(reversed(new)), list(reversed(existing)))
+
+    assert not _has_cycle(merged_forward)
+    assert not _has_cycle(merged_reversed)
+    assert {d['id']: d['parent'] for d in merged_forward} == {d['id']: d['parent'] for d in merged_reversed}
+
+
+def test_merge_records_breaks_3_node_cycle():
+    existing = [
+        {'id': 'a', 'name': 'A', 'parent': 'c', 'start': '2000.01.01'},
+        {'id': 'b', 'name': 'B', 'parent': 'a', 'start': '2001.01.01'},
+    ]
+    new = [
+        {'id': 'a', 'name': 'A', 'parent': None, 'start': '2000.01.01'},
+        {'id': 'b', 'name': 'B', 'parent': None, 'start': '2001.01.01'},
+        {'id': 'c', 'name': 'C', 'parent': 'b', 'start': '2002.01.01'},
+    ]
+
+    merged = merge_records(new, existing)
+    assert not _has_cycle(merged)
+    assert any(d['parent'] is None for d in merged)
+
+
+def test_validate_ancestry_refuses_self_parent_during_orphan_recovery():
+    records = [
+        {'id': 'debian', 'name': 'Debian', 'parent': None},
+        {'id': 'alpha', 'name': 'Alpha', 'parent': 'missing', 'based_on': 'Alpha Linux, Debian'},
+        {'id': 'solo', 'name': 'Solo', 'parent': 'missing', 'based_on': 'Solo'},
+    ]
+    validate_ancestry(records)
+    by_id = {d['id']: d for d in records}
+    assert by_id['alpha']['parent'] == 'debian'
+    assert by_id['solo']['parent'] is None
+
+
+def test_validate_ancestry_clears_direct_self_parent_and_fork():
+    records = [
+        {'id': 'debian', 'name': 'Debian', 'parent': None},
+        {'id': 'alpha', 'name': 'Alpha', 'parent': 'alpha', 'based_on': 'Alpha'},
+        {'id': 'forked', 'name': 'Forked', 'parent': 'fork', 'based_on': 'fork, Debian'},
+        {'id': 'purefork', 'name': 'PureFork', 'parent': 'fork', 'based_on': 'fork'},
+    ]
+    validate_ancestry(records)
+    by_id = {d['id']: d for d in records}
+    assert by_id['alpha']['parent'] is None
+    assert by_id['forked']['parent'] == 'debian'
+    assert by_id['purefork']['parent'] is None
+
+
+def test_validate_ancestry_breaks_cycle_created_by_orphan_recovery():
+    records = [
+        {'id': 'a', 'name': 'A', 'parent': 'missing', 'based_on': 'B'},
+        {'id': 'b', 'name': 'B', 'parent': 'a', 'based_on': ''},
+    ]
+    validate_ancestry(records)
+    assert not _has_cycle(records)

@@ -217,53 +217,68 @@ def transform_distros(raw_data: List[Dict]) -> List[Dict]:
     
     # Sort by start date (oldest first)
     transformed.sort(key=lambda x: x['start'] if x['start'] else '9999')
-    
-    # Validate parent references - fix orphaned parents
-    valid_ids = {d['id'] for d in transformed}
-    for distro in transformed:
-        if distro['parent'] and distro['parent'] not in valid_ids:
-            # Try to recover from based_on if available
-            recovered = False
-            if distro.get('based_on'):
-                candidates = [c.strip() for c in distro['based_on'].split(',')]
-                for candidate in candidates:
-                    norm = normalize_parent_name(candidate, valid_ids)
-                    if norm and norm in valid_ids and norm != distro['id']:
-                        distro['parent'] = norm
-                        recovered = True
-                        break
-            
-            if not recovered:
-                distro['parent'] = None
-    
-    # CYCLE BREAKING (Critical for D3)
+
+    return validate_ancestry(transformed)
+
+
+def validate_ancestry(distros: List[Dict]) -> List[Dict]:
+    """
+    Run a single unified ancestry-integrity pass across `distros`:
+    1. Recover orphaned, `'fork'`, or self-parent references from `based_on`
+       (never assigning a distribution as its own parent), else clear to None.
+    2. Break any parent cycles deterministically before output.
+    """
+    canonical_ids = {d['id'].lower(): d['id'] for d in distros if d.get('id')}
+    valid_ids_lower = set(canonical_ids.keys())
+
+    for distro in distros:
+        distro_id = distro.get('id', '')
+        distro_id_lower = distro_id.lower()
+        current_parent = distro.get('parent')
+
+        if not current_parent:
+            continue
+
+        parent_lower = current_parent.lower()
+        if parent_lower != 'fork' and parent_lower != distro_id_lower and parent_lower in canonical_ids:
+            distro['parent'] = canonical_ids[parent_lower]
+            continue
+
+        new_parent = None
+        if distro.get('based_on'):
+            for candidate in (c.strip() for c in distro['based_on'].split(',')):
+                if candidate.lower() == 'fork':
+                    continue
+                norm = normalize_parent_name(candidate, valid_ids_lower)
+                if norm and norm in canonical_ids and norm != 'fork' and norm != distro_id_lower:
+                    new_parent = canonical_ids[norm]
+                    break
+
+        distro['parent'] = new_parent
+
+    id_map = {d['id']: d for d in distros if d.get('id')}
     visited = set()
     stack = set()
-    
-    def break_cycles(node_id, id_map):
+
+    def break_cycles(node_id: str) -> None:
         if node_id in stack:
-            # Cycle detected! Break it by making this node a root
             print(f"  Breaking cycle at {node_id}")
             id_map[node_id]['parent'] = None
             return
-        
         if node_id in visited:
             return
-            
+
         visited.add(node_id)
         stack.add(node_id)
-        
         node = id_map.get(node_id)
-        if node and node['parent']:
-            break_cycles(node['parent'], id_map)
-            
+        if node and node.get('parent'):
+            break_cycles(node['parent'])
         stack.remove(node_id)
 
-    id_map = {d['id']: d for d in transformed}
-    for distro_id in list(id_map.keys()):
-        break_cycles(distro_id, id_map)
+    for distro_id in sorted(id_map.keys()):
+        break_cycles(distro_id)
 
-    return transformed
+    return distros
 
 
 # Fields that change over time on DistroWatch and should always be refreshed.
@@ -342,7 +357,7 @@ def merge_records(new_data: List[Dict], existing_data: List[Dict]) -> List[Dict]
             merged.append(merge_record(distro, new_by_id[distro_id]))
         else:
             # Keep existing distribution as-is
-            merged.append(distro)
+            merged.append(dict(distro))
             
         processed_ids.add(distro_id)
     
@@ -350,13 +365,13 @@ def merge_records(new_data: List[Dict], existing_data: List[Dict]) -> List[Dict]
     for distro_id, distro in new_by_id.items():
         if distro_id not in processed_ids:
             print(f"  New distribution found: {distro['name']}")
-            merged.append(distro)
+            merged.append(dict(distro))
             processed_ids.add(distro_id)
             
     # Final sort: Older start dates first
     merged.sort(key=lambda x: x['start'] if x.get('start') else '9999')
     
-    return merged
+    return validate_ancestry(merged)
 
 
 def main():
@@ -406,49 +421,9 @@ def main():
     print("Transforming data...")
     transformed = transform_distros(raw_data)
     
-    # Merge if requested
+    # Merge if requested (merge_records and transform_distros both run validate_ancestry)
     if args.merge:
         transformed = merge_with_existing(transformed, output_path)
-    
-    # Final Validation: Fix orphaned parents (critical for D3 stratification)
-    # This catches issues from both new data and merged existing data
-    print("Validating ancestry integrity...")
-    valid_ids = {d['id'] for d in transformed}
-    orphan_count = 0
-    
-    for distro in transformed:
-        current_parent = distro['parent']
-        
-        # Check if parent is invalid or explicitly 'fork'
-        if current_parent and (current_parent == 'fork' or current_parent not in valid_ids):
-            original_parent = current_parent
-            new_parent = None
-            
-            # Try to recover parent from 'based_on' field
-            # based_on often looks like: "Sorcerer, Linux From Scratch"
-            if distro.get('based_on'):
-                candidates = [c.strip() for c in distro['based_on'].split(',')]
-                for candidate in candidates:
-                    # Explicitly skip 'fork' as a candidate
-                    if candidate.lower() == 'fork':
-                        continue
-                        
-                    # Normalize candidate name using same logic as main transformer
-                    normalized = normalize_parent_name(candidate, valid_ids)
-                    if normalized and normalized in valid_ids and normalized != 'fork':
-                        new_parent = normalized
-                        break
-            
-            distro['parent'] = new_parent
-            orphan_count += 1
-            
-            if new_parent:
-                print(f"  Fixed orphan: '{distro['name']}' (was '{original_parent}') -> recovered parent '{new_parent}' from based_on")
-            else:
-                print(f"  Fixed orphan: '{distro['name']}' (was '{original_parent}') -> set to null (root)")
-    
-    if orphan_count > 0:
-        print(f"Fixed {orphan_count} orphaned distributions.")
 
     # Save output
     print(f"Saving to {output_path}...")
