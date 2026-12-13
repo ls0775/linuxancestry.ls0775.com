@@ -9,6 +9,7 @@ import { buildHierarchy, getFamilyId, MIN_YEAR, ROOT_ID } from '../utils/lineage
 import { dateStamp, exportViewport, slugify } from '../utils/svgExport';
 import { cullLabels, estimateTextWidth, frameThrottle, LOGO_ZOOM_FACTOR, rankLimitForZoom, type LabelCandidate } from '../utils/labelCulling';
 import { createLogoMedallionController, type LogoMedallionController } from '../utils/logoMedallion';
+import { applyZoomTransform, maybeTransition, removeWithFade, resolveTransitionDuration } from '../utils/motion';
 import { useSvgSize } from '../hooks/useSvgSize';
 import { useTreeState } from '../hooks/useTreeState';
 import type { DistroNode } from '../hooks/useDistroData';
@@ -83,9 +84,11 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
         const w = containerRef.current.clientWidth;
         const h = containerRef.current.clientHeight;
         const scale = fitScaleFor(w, h);
-        d3.select(svgRef.current).transition().duration(750).call(
-            zoomRef.current.transform,
+        applyZoomTransform(
+            svgRef.current,
+            zoomRef.current,
             d3.zoomIdentity.translate((w - CHART_WIDTH * scale) / 2, (h - CHART_HEIGHT * scale) / 2).scale(scale),
+            750,
         );
     }, []);
 
@@ -98,9 +101,12 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
         const { xScale } = groupsRef.current;
         const t = d3.zoomTransform(svgRef.current);
         const w = containerRef.current.clientWidth;
-        d3.select(svgRef.current).transition().duration(400).ease(d3.easeLinear).call(
-            zoomRef.current.transform,
+        applyZoomTransform(
+            svgRef.current,
+            zoomRef.current,
             d3.zoomIdentity.translate(w * 0.4 - xScale(timelineYear) * t.k, t.y).scale(t.k),
+            400,
+            d3.easeLinear,
         );
     }, [timelineYear]);
 
@@ -136,9 +142,11 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
         const k = Math.min(availW / boxW, availH / boxH, MAX_FIT_SCALE);
         const cx = (box.minX + box.maxX) / 2;
         const cy = (box.minY + box.maxY) / 2;
-        d3.select(svgRef.current).transition().duration(750).call(
-            zoomRef.current.transform,
+        applyZoomTransform(
+            svgRef.current,
+            zoomRef.current,
             d3.zoomIdentity.translate(FIT_PAD_PX + availW / 2 - cx * k, FIT_PAD_PX + availH / 2 - cy * k).scale(k),
+            750,
         );
     }, []);
 
@@ -151,6 +159,7 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
 
         const theme = getVizTheme();
         const years = d3.range(MIN_YEAR, maxYear + 1);
+        const isInitialPaint = !groupsRef.current;
 
         if (!groupsRef.current) {
             const svg = d3.select(svgRef.current);
@@ -245,7 +254,7 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
         }
 
         const { gGrid, gLink, gNode, xScale, treeLayout, applyZoomLevel, logoMedallions } = groupsRef.current;
-        const duration = 400;
+        const duration = resolveTransitionDuration(400, { isInitialPaint });
         const colorScale = d3.scaleOrdinal<string>(theme.families);
         const highlighted = (id: string) => !!activeHighlightNode && !!relatedIds?.has(id);
         highlightRef.current = highlighted;
@@ -308,11 +317,10 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
 
         const diagonal = d3.linkHorizontal<HLink, HNode>().x(d => d.x).y(d => d.y);
         const links = gLink.selectAll<SVGPathElement, HLink>('path.link-path').data(root.links(), d => d.target.data.id);
-        links.exit().transition().duration(duration).attr('stroke-opacity', 0).remove();
-        links.enter().append('path').attr('class', 'link-path')
-            .attr('fill', 'none').attr('stroke-opacity', 0)
-            .merge(links)
-            .transition().duration(duration)
+        removeWithFade(links.exit(), 'stroke-opacity', duration);
+        const linksEnter = links.enter().append('path').attr('class', 'link-path').attr('fill', 'none');
+        if (duration > 0) linksEnter.attr('stroke-opacity', 0);
+        maybeTransition(linksEnter.merge(links), duration)
             .attr('stroke', d => (highlighted(d.target.data.id) ? theme.linkHighlight : theme.link))
             .attr('stroke-opacity', d => (!activeHighlightNode ? 1 : highlighted(d.target.data.id) ? 1 : 0.15))
             .attr('stroke-width', d => (highlighted(d.target.data.id) ? 10 : 6))
@@ -331,12 +339,12 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
             .attr('d', diagonal);
 
         const nodes = gNode.selectAll<SVGGElement, HNode>('g.node-group').data(root.descendants(), d => d.data.id);
-        nodes.exit().transition().duration(duration).attr('opacity', 0).remove();
+        removeWithFade(nodes.exit(), 'opacity', duration);
 
         const nodeEnter = nodes.enter().append('g')
             .attr('class', 'node-group')
             .attr('cursor', 'pointer')
-            .attr('opacity', 0)
+            .attr('transform', d => `translate(${d.x},${d.y})`)
             .attr('role', d => (d.data.id === ROOT_ID ? null : 'button'))
             .attr('tabindex', d => (d.data.id === ROOT_ID ? null : isPrimary(d) ? 0 : -1))
             .attr('aria-label', d => d.data.name)
@@ -367,9 +375,10 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({ data }) => {
             .attr('class', 'node-label')
             .attr('text-anchor', 'start').attr('dominant-baseline', 'middle').attr('x', LABEL_OFFSET)
             .style('font-weight', '400');
+        if (duration > 0) nodeEnter.attr('opacity', 0);
 
         const nodeMerge = nodes.merge(nodeEnter);
-        const nodeUpdate = nodeMerge.transition().duration(duration)
+        const nodeUpdate = maybeTransition(nodeMerge, duration)
             .attr('opacity', d => (!activeHighlightNode || highlighted(d.data.id) ? 1 : 0.1))
             .attr('transform', d => `translate(${d.x},${d.y})`);
 

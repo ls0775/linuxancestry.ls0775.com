@@ -9,6 +9,7 @@ import { buildHierarchy, getFamilyId, MIN_YEAR, ROOT_ID } from '../utils/lineage
 import { dateStamp, exportViewport, slugify } from '../utils/svgExport';
 import { cullLabels, estimateTextWidth, frameThrottle, LOGO_ZOOM_FACTOR, rankLimitForZoom, rotatedLabelBox, type LabelCandidate } from '../utils/labelCulling';
 import { createLogoMedallionController, type LogoMedallionController } from '../utils/logoMedallion';
+import { applyZoomTransform, maybeTransition, removeWithFade, resolveTransitionDuration } from '../utils/motion';
 import { useSvgSize } from '../hooks/useSvgSize';
 import { useTreeState } from '../hooks/useTreeState';
 import type { DistroNode } from '../hooks/useDistroData';
@@ -77,9 +78,11 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         const w = containerRef.current.clientWidth;
         const h = containerRef.current.clientHeight;
         const scale = fitScaleFor(w, h);
-        d3.select(svgRef.current).transition().duration(750).call(
-            zoomRef.current.transform,
+        applyZoomTransform(
+            svgRef.current,
+            zoomRef.current,
             d3.zoomIdentity.translate(w / 2, h / 2).scale(scale),
+            750,
         );
     }, []);
 
@@ -89,9 +92,11 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         const h = containerRef.current.clientHeight;
         const k = floor ? Math.max(d3.zoomTransform(svgRef.current).k, scale) : scale;
         const c = toCartesian(d);
-        d3.select(svgRef.current).transition().duration(600).call(
-            zoomRef.current.transform,
+        applyZoomTransform(
+            svgRef.current,
+            zoomRef.current,
             d3.zoomIdentity.translate(w / 2 - c.x * k, h / 2 - c.y * k).scale(k),
+            600,
         );
     }, []);
 
@@ -120,6 +125,7 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         if (width === 0 || height === 0) return;
 
         const theme = getVizTheme();
+        const isInitialPaint = !groupsRef.current;
 
         if (!groupsRef.current) {
             const svg = d3.select(svgRef.current).style('user-select', 'none');
@@ -194,7 +200,7 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         }
 
         const { gNode, gLink, gYearLines, radiusScale, treeLayout, diagonal, applyZoomLevel, logoMedallions } = groupsRef.current;
-        const duration = 400;
+        const duration = resolveTransitionDuration(400, { isInitialPaint });
         const colorScale = d3.scaleOrdinal<string>(theme.families);
         const highlighted = (id: string) => !!activeHighlightNode && !!relatedIds?.has(id);
         highlightRef.current = highlighted;
@@ -225,12 +231,12 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         };
 
         const links = gLink.selectAll<SVGPathElement, HLink>('path.radial-link').data(root.links(), d => d.target.data.id);
-        links.exit().transition().duration(duration).attr('stroke-opacity', 0).remove();
-        links.enter().append('path').attr('class', 'radial-link')
-            .attr('stroke-width', 1.5).attr('stroke-opacity', 0)
-            .attr('d', d => diagonal({ source: d.source, target: d.source } as HLink))
-            .merge(links)
-            .transition().duration(duration)
+        removeWithFade(links.exit(), 'stroke-opacity', duration);
+        const linksEnter = links.enter().append('path').attr('class', 'radial-link').attr('stroke-width', 1.5);
+        if (duration > 0) {
+            linksEnter.attr('stroke-opacity', 0).attr('d', d => diagonal({ source: d.source, target: d.source } as HLink));
+        }
+        maybeTransition(linksEnter.merge(links), duration)
             .attr('d', diagonal)
             .attr('stroke', d => (highlighted(d.target.data.id) ? theme.linkHighlight : theme.link))
             .attr('stroke-opacity', d => (!activeHighlightNode ? 1 : highlighted(d.target.data.id) ? 1 : 0.15))
@@ -249,14 +255,13 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
             .attr('d', diagonal);
 
         const nodes = gNode.selectAll<SVGGElement, HNode>('g.node-group').data(root.descendants().reverse(), d => d.data.id);
-        nodes.exit().transition().duration(duration).attr('opacity', 0).remove();
+        removeWithFade(nodes.exit(), 'opacity', duration);
 
         const placement = (d: HNode) => `rotate(${(d.x * 180) / Math.PI - 90}) translate(${d.y},0)`;
 
         const nodeEnter = nodes.enter().append('g')
             .attr('class', 'node-group')
             .attr('transform', placement)
-            .attr('opacity', 0)
             .attr('role', d => (d.data.id === ROOT_ID ? null : 'button'))
             .attr('tabindex', d => (d.data.id === ROOT_ID ? null : isPrimary(d) ? 0 : -1))
             .attr('aria-label', d => d.data.name)
@@ -287,9 +292,10 @@ const RadialTree: React.FC<RadialTreeProps> = ({ data }) => {
         nodeEnter.append('text').attr('class', 'node-label').attr('dy', '0.31em')
             .style('paint-order', 'stroke').style('stroke', theme.bg).style('stroke-width', '3px')
             .style('font-weight', '400');
+        if (duration > 0) nodeEnter.attr('opacity', 0);
 
         const nodeMerge = nodes.merge(nodeEnter);
-        const nodeUpdate = nodeMerge.transition().duration(duration)
+        const nodeUpdate = maybeTransition(nodeMerge, duration)
             .attr('transform', placement)
             .attr('opacity', d => (!activeHighlightNode || highlighted(d.data.id) ? 1 : 0.1));
 
