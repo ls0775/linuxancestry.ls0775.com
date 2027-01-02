@@ -1,0 +1,63 @@
+name: Docs Build & Sync
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - zensical.toml
+      - GLOSSARY.md
+      - docs/**
+      - '!docs/blogs/**'
+      - .github/workflows/docs.yml
+  push:
+    branches: [master]
+    paths:
+      - zensical.toml
+      - GLOSSARY.md
+      - docs/**
+      - '!docs/blogs/**'
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-docs:
+    name: Build Zensical Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build docs with Zensical
+        run: uvx --from "zensical>=0.1.8" zensical build --clean --strict
+
+  dispatch-docs-sync:
+    name: Trigger Central Docs Sync
+    needs: build-docs
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch sync-docs to ls0775.github.io
+        env:
+          AFTER: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::notice::SITE_SYNC_TOKEN is not configured; the daily sync-docs schedule remains available.'
+            exit 0
+          fi
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$AFTER" \
+            '{event_type: "sync-docs", client_payload: {repo: $repo, sha: $sha}}' |
+            gh api --hostname github.com --method POST repos/ls0775/ls0775.github.io/dispatches --input -

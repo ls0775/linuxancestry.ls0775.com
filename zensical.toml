@@ -1,0 +1,78 @@
+[project]
+site_name = "Linux Ancestry Documentation"
+site_description = "Design notes, ADRs, domain glossary, and contributor guides for Linux Ancestry (linuxancestry.ls0775.com)."
+site_url = "https://ls0775.github.io/docs/linuxancestry.ls0775.com/"
+docs_dir = "docs"
+exclude_docs = "blogs/"
+site_dir = "site"
+
+nav = [
+  { "Overview" = "index.md" },
+  { "Design" = "design.md" },
+  { "Glossary" = "glossary.md" },
+  { "ADR" = [
+    { "0001 — Calm Light Deviations" = "adr/0001-interactive-viz-calm-light-deviations.md" },
+  ] },
+  { "Domain & Process" = [
+    { "Domain Notes" = "agents/domain.md" },
+    { "Issue Tracker" = "agents/issue-tracker.md" },
+    { "Triage Labels" = "agents/triage-labels.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "deep-orange"
+accent = "amber"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "deep-orange"
+accent = "amber"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.betterem = {}
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
