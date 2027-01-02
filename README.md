@@ -44,7 +44,7 @@ if you would rather not install anything locally.
   grey text, no shadows or entrance animation (user-triggered transitions respect `prefers-reduced-motion`; see [ADR-0001](docs/adr/0001-interactive-viz-calm-light-deviations.md)).
 
 Pushing to `master` runs the GitHub Actions workflow, which lints, tests,
-builds and deploys to Azure Static Web Apps. A second workflow (`.github/workflows/blog-check.yml`) validates `docs/blogs/`, gates app/scraper PRs for blog coverage or a `no-blog` label, and syncs blog updates.
+builds and deploys to Azure Static Web Apps. A second workflow (`.github/workflows/docs.yml`) validates and syncs Zensical documentation to [ls0775.github.io/docs/linuxancestry.ls0775.com/](https://ls0775.github.io/docs/linuxancestry.ls0775.com/).
 
 ## Data and attribution
 

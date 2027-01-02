@@ -7,7 +7,6 @@ on:
       - zensical.toml
       - GLOSSARY.md
       - docs/**
-      - '!docs/blogs/**'
       - .github/workflows/docs.yml
   push:
     branches: [master]
@@ -15,7 +14,6 @@ on:
       - zensical.toml
       - GLOSSARY.md
       - docs/**
-      - '!docs/blogs/**'
       - .github/workflows/docs.yml
   workflow_dispatch:
 

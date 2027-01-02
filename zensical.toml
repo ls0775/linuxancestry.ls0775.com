@@ -3,7 +3,6 @@ site_name = "Linux Ancestry Documentation"
 site_description = "Design notes, ADRs, domain glossary, and contributor guides for Linux Ancestry (linuxancestry.ls0775.com)."
 site_url = "https://ls0775.github.io/docs/linuxancestry.ls0775.com/"
 docs_dir = "docs"
-exclude_docs = "blogs/"
 site_dir = "site"
 
 nav = [
